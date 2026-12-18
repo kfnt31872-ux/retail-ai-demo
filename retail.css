@@ -1,0 +1,31 @@
+.stApp {background:radial-gradient(ellipse at 50% 0,#e2f4e9,transparent 65%),#f6f8f6;color:#122f27}
+header[data-testid=stHeader],#MainMenu,footer {display:none}
+.stMainBlockContainer {max-width:880px;padding:clamp(20px,5vh,60px) 20px 120px}
+.brand {display:flex;align-items:center;font:800 24px system-ui;letter-spacing:-1px;color:#073f32;white-space:nowrap}
+.brand span {color:#dc3643;margin-left:5px}
+.brand img {width:39px;margin-right:10px}
+.st-key-entry,.st-key-questions button,[data-testid=stChatMessage] {background:white;border:1px solid #dfeae3;border-radius:24px;box-shadow:0 12px 40px #113f2810}
+.st-key-entry {padding:clamp(18px,4vw,32px)}
+.hero {position:relative;overflow:hidden;background:#dff4e7;border-radius:20px;padding:26px 37% 26px 24px;min-height:160px;display:flex;flex-direction:column;justify-content:center}
+.hero img {position:absolute;width:min(37%,210px);right:1%;top:50%;transform:translateY(-50%)}
+.hero strong,.notice strong {font:bold clamp(23px,3vw,32px)/1.13 system-ui;letter-spacing:-.9px;color:#093e30}
+.hero small,.notice small {display:block;font:15px/1.45 system-ui;color:#405f53;margin-top:8px}
+.st-key-entry .hero strong {font-size:25px}
+.st-key-entry .hero {padding-left:18px}
+.stFormSubmitButton button,.stButton button {border-radius:13px;min-height:44px;font-weight:600}
+.stFormSubmitButton button {min-height:49px}
+[data-testid=stTextInput] [data-baseweb=input] {border-radius:12px;background:#f4f7f5;min-height:46px}
+[data-testid=stExpander] details {background:#f1f8f4;border:1px solid #dcece1;border-radius:14px;color:#10563f}
+.st-key-questions button {justify-content:flex-start;text-align:left;min-height:78px;border-radius:18px;padding:18px 22px;gap:14px;color:#113f32}
+.st-key-questions button:after {content:'↗';margin-left:auto;color:#107642;font-size:21px}
+.st-key-questions button:hover {border-color:#12935b;background:#f7fff9;transform:translateY(-2px)}
+.st-key-questions [data-testid=stIconMaterial] {color:#087449;background:#e4f6eb;border-radius:12px;padding:10px;font-size:24px}
+[data-testid=stChatMessage] {padding:22px;border-radius:20px}
+[data-testid=stChatMessage]:has([data-testid=stChatMessageAvatarUser]) {background:#e2f5e9}
+[data-testid=stBottom] > div {background:transparent}
+[data-testid=stChatInput] {background:white;border:1px solid #bdd5c8;box-shadow:0 6px 26px #174b3020}
+.notice {display:flex;align-items:center;gap:18px;padding:18px;border-radius:16px;background:#fff4ef}
+.notice img {width:76px;flex:none}
+.notice strong {font-size:21px;color:#75362d}
+.notice small {color:#694b43}
+@media(max-width:540px){.hero {padding:18px 30% 18px 15px}.hero img {width:30%}.notice {display:block}.notice img {width:48px;display:block;margin-bottom:8px}.stMainBlockContainer{padding-inline:12px}.brand{font-size:20px}.brand img{width:32px}}
