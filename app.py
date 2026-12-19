@@ -127,7 +127,15 @@ for n,(question,answer,refs,kind) in enumerate(s.history):
             for ref in refs:
                 title,excerpt=cat.read(role,ref)
                 with st.expander(title,icon=":material/description:"):
+                    section=cat.section(role,ref)
+                    if section: st.caption(section)
                     st.text(plain_source(excerpt))
+                    if st.toggle("Показать документ в пределах доступа",key=f"doc-{n}-{ref}"):
+                        if cat.allowed(role,ref):
+                            for piece in cat.document(role,ref):
+                                st.text(plain_source(piece))
+                        else:
+                            st.warning("Источник недоступен.")
             if kind=="answer":
                 st.caption("Ответ был полезен?")
                 if st.feedback("thumbs", key=f"vote{n}") is not None:

@@ -35,3 +35,14 @@ class Access(unittest.TestCase):
         r,q,k=CASES[0]
         with patch.object(self.c,'vectors',True),patch.object(self.c,'search',return_value=[k]),patch('rag.infer',side_effect=["Бонусы действуют 12 месяцев.","NO"]):
             self.assertEqual(reply(self.c,r,q),("refuse","",[]))
+
+class DocumentAccess(unittest.TestCase):
+    def test_partial_document(self):
+        c=Catalog()
+        key=CASES[0][2]
+        self.assertEqual(c.document("customer",key), [c.read("customer",key)[1]])
+        self.assertIn("3.3",c.section("customer",key))
+        self.assertGreater(len(c.document("manager",key)),1)
+        with self.assertRaises(PermissionError):c.document("employee",CASES[-1][2])
+        c.rows[key][1]["active"]=False
+        with self.assertRaises(PermissionError):c.document("customer",key)
