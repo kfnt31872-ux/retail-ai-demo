@@ -93,3 +93,15 @@ class Cloud(unittest.TestCase):
             self.assertEqual((kind,refs),("source",[k]))
             self.assertIn("12 месяцев",text)
             self.assertIn("Цитата",text)
+
+            self.assertTrue(text.startswith("Цитата из документа"))
+    def test_worker_failure(self):
+        import subprocess
+        c=Catalog()
+        for r,q,k in CASES[::2]:
+            failure=subprocess.CalledProcessError(1,"model",stderr="libc.musl secret-marker")
+            with patch.object(c,"search",return_value=[k]),patch("rag.infer",side_effect=failure):
+                kind,text,refs=reply(c,r,q)
+                self.assertEqual((kind,refs),("source",[k]))
+                self.assertNotRegex(text.lower(),"модель|генераци|этап|secret-marker|musl")
+                self.assertTrue(text.startswith(("Цитата из документа","По вашему вопросу")))

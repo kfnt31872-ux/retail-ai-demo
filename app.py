@@ -61,7 +61,7 @@ cat=catalog()
 role=s.user
 st.caption("Учебный корпус · 1 244 документа · Не вводите персональные данные")
 if cat.vectors is None:
-    st.info("Доступен только поиск по словам. Генерация отключена до сборки индекса.")
+    st.info("Сейчас доступен поиск по словам.")
 if "source" in st.query_params:
     ref=st.query_params["source"]
     if cat.allowed(role,ref):
@@ -82,10 +82,10 @@ def prepare_models():
 
 if cat.vectors is not None:
     try:
-        with st.spinner("Подготовка моделей. При первом запуске загрузка может занять несколько минут…"):
+        with st.spinner("Готовлю помощника к работе. При первом запуске это может занять несколько минут…"):
             prepare_models()
     except Exception:
-        st.error("Загрузка моделей не завершена. Повторите попытку через минуту.")
+        st.error("Помощник пока не готов. Попробуйте ещё раз через минуту.")
         if st.button("Повторить загрузку"):
             st.rerun()
         st.stop()
