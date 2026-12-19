@@ -150,7 +150,11 @@ def engine(size):
 
     # Destroy contexts before Metal's native runtime shuts down.
     import atexit
-    atexit.register(model.close)
+    import weakref
+    def close(handle):
+        current=handle()
+        if current is not None:current.close()
+    atexit.register(close,weakref.ref(model))
     return model
 
 def infer(size,instruction,data,deadline):
@@ -193,6 +197,7 @@ def bonus_intent(q):
         return None
     if re.search(r"сгор|сгора|истеч|истек|годн|действ|срок|хранят|как долго|пропад|аннулир|просроч",text):
         return "duration"
+    if re.search("зачисл|начисл|накоп",text):return "accrual"
     if re.search(r"оплат|заплат|расплат|рассчит|покры|гасить|списа|потрат|платить|часть (чека|покупк)",text) and not re.search("просроч|начисл|сгор",text):
         return "payment"
     if re.search(r"начисл|начисля|дают|дадут|капает|зачисл|получу|копить|накоп",text):return "accrual"
@@ -301,7 +306,11 @@ def _reply(cat,role,q,previous=None,examples=()):
         return "refuse","",[]
     if topic=="general":
         return "clarify","Для всех сотрудников общего порядка в доступных документах не нашлось. Уточните, о какой выплате речь: за наставничество в РЦ, по программе ПМП или по результатам проверки качества обслуживания клиентов A4?",[]
-    if (len(terms(q))<2 or len(set(content_terms(q)))<2) and not topic and not bonus_intent(q):return "clarify","Уточните тему и действие. Например, как начисляются бонусы?",[]
+    from evidence import need_scope
+    if role!="manager" and re.search(r"бюджет|премирован|зарплат|оплат[аеуы] труда",q,re.I):
+        return "refuse","",[]
+    if not topic and not bonus_intent(q) and len(terms(q))<2:
+        return "clarify","Уточните, пожалуйста, о каком товаре, документе или процессе идёт речь и что именно нужно узнать.",[]
     if not LOCK.acquire(timeout=150):
         return "busy","Сейчас много вопросов. Попробуйте ещё раз через минуту.",[]
     start=time.monotonic()
@@ -312,7 +321,9 @@ def _reply(cat,role,q,previous=None,examples=()):
         intent=bonus_intent(q)
         reformulations={"accrual":"Как начисляются бонусы за покупки?", "payment":"Можно ли оплатить часть чека бонусами?", "duration":"Сколько действуют бонусы?"}
         candidates=cat.search(role,q)
-        if intent and not topic and not re.search("труда|премир|зарплат|бюджет|инцидент|секрет|[а-яa-z]{2,}[-_]\d",q,re.I):
+        if not intent and not topic and need_scope(q):
+            return "clarify","Уточните, пожалуйста, какой товар, документ или процесс вы имеете в виду.",[]
+        if intent and not topic and not re.search(r"труда|премир|зарплат|бюджет|инцидент|секрет|[а-яa-z]{2,}[-_]\d",q,re.I):
             matches=cat.search(role,reformulations[intent])
             candidates=list(dict.fromkeys([k for k in matches if focused(q,topic,cat.read(role,k)[1])]+candidates))
         if topic:
@@ -328,6 +339,10 @@ def _reply(cat,role,q,previous=None,examples=()):
         if not all(cat.allowed(role,k) for k in refs):return "refuse","",[]
         title,body=cat.read(role,refs[0])
         from evidence import passages, consistent, conflict, clean
+        # Do not silently substitute a different system, product or version.
+        names=re.findall(r"\b[a-zA-Z]{3,}\b",q)
+        if any(name.lower() not in (title+" "+body).lower() for name in names):
+            return "refuse","",[]
         for k in candidates[1:5]:
             if not cat.allowed(role,k):continue
             t,b=cat.read(role,k)
@@ -387,7 +402,7 @@ def _reply(cat,role,q,previous=None,examples=()):
             excerpt=parts[1]
         important=bool(re.search(r'безопасн|охран[аеыу] труда|порядок действий|пошагов',q,re.I))
         missing=set(content_terms(excerpt))-set(content_terms(answer))
-        if important or (len(excerpt.split())>9 and len(missing)>3):
+        if important or (len(excerpt.split())>9 and len(missing)>3) or (missing and re.search(r"если |при условии|более|менее|исключен| и | или ",excerpt,re.I)):
             if excerpt.startswith(answer+"\n"):
                 excerpt=excerpt[len(answer):].strip()
             answer+="\n\nИз документа\n"+excerpt

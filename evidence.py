@@ -24,7 +24,17 @@ def blocks(body):
             groups.append([raw,line])
         else:
             groups[-1].append(line)
-    return ['\n'.join(g[1:]) for g in groups]
+    result=[]
+    lead=""
+    for g in groups:
+        part="\n".join(g[1:])
+        if part.endswith(":") and re.search(r"^(?:если|при |когда |в случае|для |после |перед |до )",part,re.I):
+            lead=part
+        elif lead and re.match(r"^(?:\d+[.)]|•)",part):
+            part=lead+"\n"+part
+        else:lead=""
+        result.append(part)
+    return result
 
 def points(q,body,title=""):
     parts=blocks(body)
@@ -53,6 +63,11 @@ def points(q,body,title=""):
             score+=len(words&set(terms(re.split(r'[:—]',p)[0][:60])))
         if re.search(r'сколько',q,re.I) and re.search(r'\b(дв[ае]|тр[ие]|четыре|пять|шесть)\b',p,re.I):score+=1.5
         if re.search(r'ответственност|подлежит разглашению|конфиденциал',p,re.I) and not re.search('ответственност|конфиденциал',q,re.I):score-=1
+        # Prioritize the correct range and keep extra conditions visible.
+        match=compatible_amount(q,p)
+        if match is not None:score+=6 if match else -6
+        if re.search(r'процент|скольк|огранич|преде|максим|миним|дол[яию]',q,re.I):
+            if re.search(r'\d\s*%|\d+\s+\w+|кажд|более|менее|максим|миним',p,re.I):score+=.8
         return score
     return sorted(((rank(p),i,p) for i,p in enumerate(parts)),key=lambda x:-x[0])
 
@@ -62,6 +77,8 @@ def passages(q,body,title=''):
     if not ranked:return [clean(body)]
     score,i,primary=ranked[0]
     broad=re.search(r'требовани[яй]|порядок действий|пошагов|какие (?:меры|шаги|действия|этапы)|как (?:оформить|зарегистрировать|создать|проходит)',q,re.I)
+    if amount(q) is not None and any(compatible_amount(q,item[2]) is True for item in ranked):
+        return [primary]
     if broad or score<1 or (not (set(terms(q))-set(terms(title+" "+body.splitlines()[0])) ) and len(ranked)>1) or (len(ranked)>2 and ranked[2][0]>=.94*score):
         return [clean(body)]
     chosen=[primary]
@@ -103,6 +120,8 @@ def consistent(answer,context):
         shared=lemmas(line)&lemmas(answer)
         if qualifier and len(shared)>=2 and qualifier[0].lower() not in answer.lower():
             return False
+    if re.search(r"\bесли |\bпри условии |\bза исключением ",context,re.I) and not re.search(r"\bесли |\bпри условии |\bза исключением ",answer,re.I):
+        return False
     if normalized(answer).strip(' .') in normalized(context):
         return True
     # Distinguish two milestones measured in the same units (e.g. response vs resolution).
@@ -115,3 +134,39 @@ def consistent(answer,context):
             specific=lemmas(support[0])-lemmas(' '.join(l for l in lines if l!=support[0]))
             if not specific&lemmas(answer):return False
     return True
+
+def amount(text):
+    """Read an explicit monetary amount without interpreting identifiers as numbers."""
+    number=re.search(r'(?<!\w)(\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)\s*(тыс\w*\.?|млн\.?|миллион\w*)?\s*(?:руб|₽)',text,re.I)
+    if not number:return None
+    scale=number[2] or ""
+    factor=1000 if scale.lower().startswith("тыс") else 1000000 if scale else 1
+    from decimal import Decimal
+    return Decimal("".join(number[1].split()).replace(",","."))*factor
+
+def compatible_amount(query,clause):
+    """Match the direction of a comparison. Multiple criteria stay in context."""
+    asked=amount(query)
+    boundary=amount(clause)
+    if asked is None or boundary is None:return None
+    op=re.search(r'\b(до|не более|не менее|менее|свыше|более|от|выше)\s+\d',clause,re.I)
+    if not op or asked==boundary:return None
+    return (asked<boundary)==(op[1].lower() in ("до","не более","менее"))
+
+def need_scope(query):
+    """A role or a generic action alone cannot identify an applicable policy."""
+    raw=re.findall(r'[а-яa-z0-9]+',query.casefold().replace('ё','е'))
+    if len(raw)>12 or any(x.isdigit() or any(ch.isdigit() for ch in x) for x in raw):return False
+    generic=set(terms("""процесс вопрос дело нужно период дата число можно срок когда как часто сколько долго который надо
+      действие данные документ акт инструкция заявка форма отчет правило порядок процедура информация
+      отчетность требования сколько условия время место пример мне каждые будет могу нужно бывает вообще
+      изменение работа контроль проверка проведение согласование подать получить это кто если ситуация делать
+      надо сотрудник пользователь ответственный есть сумма какой этот эти такой стоимость часто срок ли система
+      оформление заявка надо делать нашей все сейчас мне нас этому назначение подскажите скажите пожалуйста"""))
+    topics=[]
+    for token in raw:
+        ws=terms(token)
+        if not ws or ws[0] in generic:continue
+        if re.search(r'(?:ть|ться|ется|ются|ает|ают|яет|яют|ует|уют|ите|итеся|ешь|ут|ется|ете|йте|уюсь)$',token):continue
+        topics.append(ws[0])
+    return not topics or (len(set(topics))==1 and len(set(terms(query)))<=2 and len(raw)<=8)

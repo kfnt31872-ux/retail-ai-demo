@@ -40,3 +40,21 @@ class EvidenceChecks(unittest.TestCase):
         with patch.object(c,"search",return_value=[key]),patch("rag.infer",side_effect=revise):
             self.assertEqual(reply(c,"customer","Когда начисляют баллы?"),("refuse","",[]))
         self.assertFalse(c.allowed("customer",key))
+
+    def test_strict_boundary(self):
+        from evidence import compatible_amount
+        above="Свыше 35 000 руб. сумма требует согласования."
+        self.assertTrue(compatible_amount("Смета 38 тыс. рублей",above))
+        self.assertFalse(compatible_amount("Смета 32 тыс. рублей",above))
+        self.assertIsNone(compatible_amount("Смета 35 тыс. рублей",above))
+
+    def test_scope_and_conditions(self):
+        from evidence import need_scope, blocks
+        self.assertTrue(need_scope("Какой у нас порядок действий?"))
+        self.assertFalse(need_scope("Какой у нас порядок приемки отгрузки в филиале?"))
+        self.assertIn("Если",blocks("Если есть риск:\n1. Закрыть смену.")[1])
+
+    def test_correct_typo(self):
+        from quality_search import correction
+        self.assertEqual(correction("возудх",{"воздух":8}),"воздух")
+        self.assertEqual(correction("спикер",{"стикер":8, "спинер":8}),"спикер")
