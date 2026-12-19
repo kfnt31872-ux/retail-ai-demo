@@ -79,3 +79,17 @@ class Grounding(unittest.TestCase):
         for bad in ["Бонусы действуют 50 месяцев.","Бонусы действуют до конца текущего квартала.","Бонусы можно списать на оплату чека."]:
             self.assertFalse(grounded(question,bad,source))
         self.assertTrue(grounded(question,"Бонусы действуют 12 месяцев с момента начисления.",source))
+
+class Cloud(unittest.TestCase):
+    def test_format(self):
+        from rag import plain_source
+        self.assertEqual(plain_source("### Раздел\n* **Срок:** 12 месяцев"),"Раздел\n• Срок: 12 месяцев")
+    def test_timeout(self):
+        import subprocess
+        c=Catalog()
+        r,q,k=CASES[0]
+        with patch.object(c,'search',return_value=[k]),patch('rag.infer',side_effect=subprocess.TimeoutExpired("model",90)):
+            kind,text,refs=reply(c,r,q)
+            self.assertEqual((kind,refs),("source",[k]))
+            self.assertIn("12 месяцев",text)
+            self.assertIn("Цитата",text)

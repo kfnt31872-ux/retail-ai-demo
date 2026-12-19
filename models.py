@@ -74,7 +74,7 @@ if __name__=="__main__":
     else:
         from llama_cpp import Llama
         size=sys.argv[1]
-        llm=Llama(model_path=weights(size),n_ctx=2048,n_batch=256,n_threads=2,n_threads_batch=2,n_gpu_layers=-1 if sys.platform=="darwin" and os.getenv("RETAIL_METAL") else 0,verbose=False)
+        llm=Llama(model_path=sys.argv[2] if len(sys.argv)>2 else weights(size),n_ctx=2048,n_batch=256,n_threads=2,n_threads_batch=2,n_gpu_layers=-1 if sys.platform=="darwin" and os.getenv("RETAIL_METAL") else 0,verbose=False)
         task=json.load(sys.stdin)
         prompt="<|im_start|>system\n"+task["instruction"]+"<|im_end|>\n<|im_start|>user\n"+task["data"]+"<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
         print(llm(prompt,max_tokens=96 if size=="1.7B" else 6,temperature=0,stop=["<|im_end|>"])["choices"][0]["text"].strip())

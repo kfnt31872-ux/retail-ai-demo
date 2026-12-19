@@ -5,7 +5,7 @@ st.set_page_config(page_title="Retail AI", page_icon="🟢", layout="centered")
 st.html(Path(__file__).with_name("retail.css"))
 s = st.session_state
 roles = {"customer": "Покупатель", "employee": "Сотрудник", "manager": "Руководитель"}
-from rag import Catalog, reply, LEVEL
+from rag import Catalog, reply, LEVEL, plain_source
 
 @st.cache_resource
 def catalog():
@@ -68,7 +68,7 @@ if "source" in st.query_params:
         title,body=cat.read(role,ref)
         st.subheader(title)
         st.caption("Фрагмент · "+ref)
-        st.text(body)
+        st.text(plain_source(body))
     else:
         st.warning("Источник недоступен.")
     if st.button("Вернуться в чат"):
@@ -127,7 +127,7 @@ for n,(question,answer,refs,kind) in enumerate(s.history):
             for ref in refs:
                 title,excerpt=cat.read(role,ref)
                 with st.expander(title,icon=":material/description:"):
-                    st.text(excerpt)
+                    st.text(plain_source(excerpt))
                     st.markdown(f"[Открыть фрагмент](?source={ref})")
             if kind=="answer":
                 st.caption("Ответ был полезен?")
