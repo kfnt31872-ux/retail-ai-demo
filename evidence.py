@@ -170,3 +170,33 @@ def need_scope(query):
         if re.search(r'(?:ть|ться|ется|ются|ает|ают|яет|яют|ует|уют|ите|итеся|ешь|ут|ется|ете|йте|уюсь)$',token):continue
         topics.append(ws[0])
     return not topics or (len(set(topics))==1 and len(set(terms(query)))<=2 and len(raw)<=8)
+
+def fact_text(text):
+    """Exclude numbering, including headings, before verifying any number."""
+    return re.sub(r'(?m)^\s*(?:#{1,6}\s*)?(?:\d+[.)])+(?=\s+)', '', text)
+
+def scope_guard(query, title, body, titles):
+    """Return no candidate if it only matches generic wording, ask about missing scope."""
+    content=set(terms(query))
+    context=set(terms(title+" "+body))
+    hits={w for w in content if set(expand(w))&context}
+    common=set(terms("""руководитель товар предприятие операция услуга запрос сообщение сотрудник заказ форма
+      проверка система оформлять порядок норма торговый уровень срок отдел компании программа работа документ
+      инструкция количество регламент данные контроль правила организация стоимость список процедура письмо
+      соответствие общий образец результат стоимость руководство условия утвержденный действий магазин информация
+      сеть работы приказ качество заявка тип основной первый пример действие показать клиент проблема представить"""))
+    if not (hits-common) and len(content)>=4:return 'refuse'
+    # A short request that could apply to several distinct processes.
+    overlap=[len(set(terms(t))&content) for t in set(titles)]
+    if (len(content)<=4 and len(overlap)>=3 and max(overlap)<2
+            and not re.search(r'[0-9]|[А-ЯЁA-Z]{2,}|«',query)):
+        return 'clarify'
+    return ''
+
+def excerpt_relevant(query,excerpt):
+    if len(excerpt.split())<3 or excerpt.rstrip().endswith(':'):return False
+    if re.search(r'сколько|какой (?:процент|срок)|доля|лимит|порог',query,re.I):
+        # If the draft was rejected, a generic heading is no substitute for a quantity.
+        if not re.search(r'\d|одн|два|двух|три|четыр|пят|срок|кажд|бессроч|лимит|все|ежедн|ежемес|ежегод|перв|немедлен|раз в',fact_text(excerpt),re.I):
+            return False
+    return True

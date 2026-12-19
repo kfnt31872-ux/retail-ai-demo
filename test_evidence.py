@@ -58,3 +58,14 @@ class EvidenceChecks(unittest.TestCase):
         from quality_search import correction
         self.assertEqual(correction("возудх",{"воздух":8}),"воздух")
         self.assertEqual(correction("спикер",{"стикер":8, "спинер":8}),"спикер")
+
+    def test_list_indexes_not_amounts(self):
+        from rag import grounded
+        data=[('Приемка','4. Уведомить за 9 календарных дней.')]
+        self.assertFalse(grounded('Когда уведомить?', 'Уведомить за 4 календарных дня.',data))
+        self.assertFalse(grounded('Когда уведомить?', 'Уведомить за 9 рабочих дней.',data))
+        self.assertTrue(grounded('Когда уведомить?', 'Уведомить за 9 календарных дней.',data))
+
+    def test_no_title_only_quote(self):
+        from evidence import excerpt_relevant
+        self.assertFalse(excerpt_relevant("Сколько времени?", "Общие требования:"))

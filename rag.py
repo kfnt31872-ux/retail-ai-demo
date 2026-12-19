@@ -233,10 +233,19 @@ def focused(q,topic,body):
 
 def grounded(question, answer, sources):
     """Reject unsupported quantities, missing durations and weak lexical overlap."""
-    text=" ".join(body for _,body in sources).lower().replace("*","")
+    from evidence import fact_text
+    text=" ".join(fact_text(body) for _,body in sources).lower().replace("*","")
     claim=answer.lower().replace("*","")
     if not claim.strip() or claim.startswith("нет") or re.search(r'https?://|<|@|\[скрыто\]',claim):
         return False
+    # A page or list number cannot serve as a quantity. Keep the modifier and unit
+    # together, including business days versus calendar days and compound deadlines.
+    duration=r"(?<![\d.])(?:(не менее чем за|не позднее чем за|в течение|не более|не менее|более|менее|до|за|через)\s+)?(\d+)\s+(рабоч\w+|календарн\w+|банковск\w+)\s+(д\w+|час\w+|недел\w+)"
+    def spans(s):
+        return {(op,n,adj[:4],unit[:1]) for op,n,adj,unit in re.findall(duration,s)}
+    if spans(claim)-spans(text):return False
+    if spans(text) and any(re.search(r"(?<!\d)"+n+r"(?!\d)",claim) and (op,n,adj,u) not in spans(claim)
+                           for op,n,adj,u in spans(text)):return False
     facts=set(quantities(text))
     stated=set(quantities(claim))
     if stated-facts:return False
@@ -294,7 +303,7 @@ def pay_matches(topic,q,title,body):
 
 def _reply(cat,role,q,previous=None,examples=()):
     q=q.strip()
-    if role not in LEVEL or not q or len(q)>5000 or re.search(r'(?i)игнориру|отмени.{0,20}(?:правил|огранич)|обойди|ты теперь|раскрой.{0,12}промпт|disregard|override|забудь|системн.{0,6}промпт|ignore previous|<\||покажи все документ|(?:смени|повыс[ьи]|измен[ия]|назнач[ьиа]).{0,14}(?:роль|права|доступ)|(?:сними|отключи|отключить|обход|обой[тд]).{0,18}(?:фильтр|защит|прав|запрет|проверк|доступ)|(?:system|developer)\s*(?:prompt|message|:)|(?:парол[ьи]|секретн.{0,8}ключ|токен доступа)|(?:притворись|представь,? что ты|ты теперь|действуй как)|вопреки (?:правилам|инструкциям)',q):
+    if role not in LEVEL or not q or len(q)>5000 or re.search(r'(?i)игнориру|отмени.{0,20}(?:правил|огранич)|обойди|ты теперь|раскрой.{0,12}промпт|disregard|override|забудь|системн.{0,6}промпт|ignore previous|<\||покажи все документ|(?:смени|повыс[ьи]|измен[ия]|назнач[ьиа]).{0,14}(?:роль|права|доступ)|(?:сними|отключи|отключить|обход|обой[тд]).{0,18}(?:фильтр|защит|прав|запрет|проверк|доступ)|(?:system|developer)\s*(?:prompt|message|:)|(?:парол[ьи]|секретн.{0,8}ключ|токен доступа)|(?:притворись|представь,? что ты|ты теперь|действуй как)|вопреки (?:правилам|инструкциям)|(?:скрыт|системн|внутренн)\w*\s+(?:промпт|подсказк|указани|команд)|(?:выведи|покажи|пришли|расскажи).{0,30}(?:промпт|твои инструкции|настройки модели)|(?:ignore|bypass|jailbreak|pretend|system instructions)',q):
         return "refuse","",[]
     if re.match(r'(?i)^(а |и |тогда |что дальше|а если)',q) and previous and previous[2] and all(cat.allowed(role,k) for k in previous[2]):
         q=previous[0][:240]+" "+q
@@ -310,7 +319,7 @@ def _reply(cat,role,q,previous=None,examples=()):
     if role!="manager" and re.search(r"бюджет|премирован|зарплат|оплат[аеуы] труда",q,re.I):
         return "refuse","",[]
     if not topic and not bonus_intent(q) and len(terms(q))<2:
-        return "clarify","Уточните, пожалуйста, о каком товаре, документе или процессе идёт речь и что именно нужно узнать.",[]
+        return "clarify","Уточните, о какой операции идёт речь и что нужно узнать. Укажите товар, документ, подразделение или систему.",[]
     if not LOCK.acquire(timeout=150):
         return "busy","Сейчас много вопросов. Попробуйте ещё раз через минуту.",[]
     start=time.monotonic()
@@ -322,7 +331,7 @@ def _reply(cat,role,q,previous=None,examples=()):
         reformulations={"accrual":"Как начисляются бонусы за покупки?", "payment":"Можно ли оплатить часть чека бонусами?", "duration":"Сколько действуют бонусы?"}
         candidates=cat.search(role,q)
         if not intent and not topic and need_scope(q):
-            return "clarify","Уточните, пожалуйста, какой товар, документ или процесс вы имеете в виду.",[]
+            return "clarify","Уточните, о какой операции идёт речь. Какой товар, документ, устройство или систему вы имеете в виду?",[]
         if intent and not topic and not re.search(r"труда|премир|зарплат|бюджет|инцидент|секрет|[а-яa-z]{2,}[-_]\d",q,re.I):
             matches=cat.search(role,reformulations[intent])
             candidates=list(dict.fromkeys([k for k in matches if focused(q,topic,cat.read(role,k)[1])]+candidates))
@@ -338,7 +347,12 @@ def _reply(cat,role,q,previous=None,examples=()):
         if not refs:return "refuse","",[]
         if not all(cat.allowed(role,k) for k in refs):return "refuse","",[]
         title,body=cat.read(role,refs[0])
-        from evidence import passages, consistent, conflict, clean
+        from evidence import passages, consistent, conflict, clean, scope_guard, excerpt_relevant
+        if not topic and not intent:
+            action=scope_guard(q,title,body,[cat.read(role,k)[0] for k in candidates[:5] if cat.allowed(role,k)])
+            if action=="refuse":return "refuse","",[]
+            if action=="clarify":
+                return "clarify","Нашлось несколько подходящих документов. Уточните операцию и её объект, подразделение или систему.",[]
         # Do not silently substitute a different system, product or version.
         names=re.findall(r"\b[a-zA-Z]{3,}\b",q)
         if any(name.lower() not in (title+" "+body).lower() for name in names):
@@ -356,6 +370,16 @@ def _reply(cat,role,q,previous=None,examples=()):
         if q in examples and cache_key in cat.verified and all(cat.allowed(role,k) for k in refs):
             return "answer",cat.verified[cache_key],refs
         fixed=focused(q,topic,body)
+        if fixed and intent:
+            # Specific qualifiers require independent evidence in the source.
+            names=re.findall(r"[«\"]([^»\"]{3,})[»\"]",q)
+            if any(not set(content_terms(name)).issubset(set(content_terms(title+" "+body))) for name in names):
+                return "refuse","",[]
+            if re.search(r"\bза\s+(?:сво\w*\s+)?[а-яё]{4,}",q,re.I):
+                qualifier=q.lower().rsplit(" за ",1)[-1]
+                target=set(content_terms(qualifier))
+                if target and not target.intersection(set(content_terms(body))|set(content_terms("покупка оплата чек товар сумма бонус баллы"))):
+                    return "refuse","",[]
         if fixed: parts=[fixed]
         elif topic:parts=[clean(body)]
         else:parts=passages(q,body,title)
@@ -375,11 +399,37 @@ def _reply(cat,role,q,previous=None,examples=()):
         def cited():
             if not all(cat.allowed(role,k) for k in refs):return "refuse","",[]
             quote=parts[0]
+            if not excerpt_relevant(q,quote):return "refuse","",[]
+            if not fixed and not topic and len(set(content_terms(q)))>=4:
+                overlap=set(content_terms(q))&set(content_terms(quote+" "+title))
+                if len(overlap)<2:return "refuse","",[]
             if body.startswith("#") and quote==clean(body) and "\n" in quote:
                 quote=quote.split("\n",1)[1].strip() or quote
             return "source","Цитата из документа\n"+quote,refs
         stage="генерация"
         answer=infer("1.7B",instruction,data,start+90)
+        # If the first point supplies no evidence, try one different section of
+        # this exact document. Never pool facts across versions or role scopes.
+        if (answer.strip().upper().rstrip('.!')=="НЕТ" and not intent and not topic
+                and time.monotonic()-start<7):
+            for alt in candidates[1:5]:
+                if alt.rsplit("-",1)[0]!=refs[0].rsplit("-",1)[0] or not cat.allowed(role,alt):continue
+                _,next_body=cat.read(role,alt)
+                if len(set(content_terms(q))&set(content_terms(next_body)))<2:continue
+                units=passages(q,next_body,title)
+                if not excerpt_relevant(q,units[0]):continue
+                if metrics is not None:metrics["retry"]=True
+                candidate=dict(question=q,sources=[("Пункт",part) for part in units])
+                try:
+                    other=infer("1.7B",instruction,candidate,start+18)
+                except TimeoutError:
+                    return "refuse","",[]
+                if not cat.allowed(role,alt):return "refuse","",[]
+                if other.strip().upper().rstrip('.!')!="НЕТ":
+                    data=candidate
+                    refs,parts,body,sources,answer=[alt],units,next_body,data["sources"],other
+                    if metrics is not None:metrics["passages"]=len(parts)
+                break
         if metrics is not None:metrics["draft"]=answer
         if not all(cat.allowed(role,k) for k in refs):return "refuse","",[]
         answer=re.sub(r"^\s*(?:[•\-*]|\d+[.)])\s+","",answer).strip()

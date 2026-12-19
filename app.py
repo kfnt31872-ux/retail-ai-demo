@@ -57,7 +57,7 @@ with st.container(horizontal=True, vertical_alignment="center"):
     if st.button("Выйти"):
         s.clear()
         st.rerun()
-cat=catalog("quality-2")
+cat=catalog("quality-3")
 role=s.user
 st.caption("Учебный корпус · 1 244 документа · Не вводите персональные данные")
 if cat.vectors is None:
