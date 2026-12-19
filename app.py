@@ -8,7 +8,7 @@ roles = {"customer": "Покупатель", "employee": "Сотрудник", "
 from rag import Catalog, reply, LEVEL, plain_source
 
 @st.cache_resource
-def catalog():
+def catalog(revision):
     return Catalog()
 
 examples = ["Сколько действуют бонусы?", "Какие требования безопасности при работе с АКБ?",
@@ -57,7 +57,7 @@ with st.container(horizontal=True, vertical_alignment="center"):
     if st.button("Выйти"):
         s.clear()
         st.rerun()
-cat=catalog()
+cat=catalog("quality-1")
 role=s.user
 st.caption("Учебный корпус · 1 244 документа · Не вводите персональные данные")
 if cat.vectors is None:
