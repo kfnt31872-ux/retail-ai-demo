@@ -22,6 +22,7 @@ def prepare():
                 raise ValueError("Invalid model checksum")
     return True
 
+@lru_cache(maxsize=2)
 def weights(size):
     if os.getenv("RETAIL_WEIGHTS"):
         return str(Path(os.environ["RETAIL_WEIGHTS"])/f"Qwen3-{size}-Q4_K_M.gguf")

@@ -102,9 +102,9 @@ if not s.history and not s.get("pending"):
                 s.pending=examples[i]
                 st.rerun()
 if question:=s.pop("pending",None):
-    with st.spinner("Проверяю источники…"):
+    with st.spinner("Вопрос принят. Проверяю источники…"):
         prior=s.history[-1] if s.history else None
-        kind,answer,refs=reply(cat,role,question,prior)
+        kind,answer,refs=reply(cat,role,question,prior,examples)
         s.history.append((question,answer,refs,kind))
 for n,(question,answer,refs,kind) in enumerate(s.history):
     if not all(cat.allowed(role,k) for k in refs):
@@ -128,7 +128,6 @@ for n,(question,answer,refs,kind) in enumerate(s.history):
                 title,excerpt=cat.read(role,ref)
                 with st.expander(title,icon=":material/description:"):
                     st.text(plain_source(excerpt))
-                    st.markdown(f"[Открыть фрагмент](?source={ref})")
             if kind=="answer":
                 st.caption("Ответ был полезен?")
                 if st.feedback("thumbs", key=f"vote{n}") is not None:
