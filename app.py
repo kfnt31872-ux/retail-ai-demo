@@ -5,17 +5,15 @@ st.set_page_config(page_title="Retail AI", page_icon="🟢", layout="centered")
 st.html(Path(__file__).with_name("retail.css"))
 s = st.session_state
 roles = {"customer": "Покупатель", "employee": "Сотрудник", "manager": "Руководитель"}
-examples = [
-    ("Как вернуть товар?", ("возврат", "вернуть товар"),
-     "Обратитесь к сотруднику магазина. Назовите товар и дату покупки. Если сохранился чек, покажите его сотруднику.",
-     "Возврат товара", "Для оформления возврата покупатель обращается к сотруднику, сообщает название товара и дату покупки и при наличии предъявляет чек."),
-    ("Как закрыть кассовую смену?", ("закрыть кассовую смену", "закрытие смены"),
-     "Сверьте итоговые суммы, сформируйте отчёт о закрытии смены и передайте его старшему сотруднику.",
-     "Закрытие кассовой смены", "Кассир сверяет итоги, формирует отчёт о закрытии смены и передаёт отчёт старшему сотруднику."),
-    ("Как согласовать списание товара?", ("списание товара", "согласование списания"),
-     "Проверьте причину списания и количество товара. Если данные совпадают с актом, подтвердите заявку в журнале.",
-     "Согласование списания", "Руководитель сверяет причину и количество с актом и при совпадении подтверждает заявку в журнале."),
-]
+from rag import Catalog, reply, LEVEL
+
+@st.cache_resource
+def catalog():
+    return Catalog()
+
+examples = ["Сколько действуют бонусы?", "Какие требования безопасности при работе с АКБ?",
+            "Как проходит бюджетирование ЦП в начале квартала?"]
+
 def image(name):
     from base64 import b64encode
     data = b64encode(Path(__file__).with_name(name + ".svg").read_bytes()).decode()
@@ -59,32 +57,62 @@ with st.container(horizontal=True, vertical_alignment="center"):
     if st.button("Выйти"):
         s.clear()
         st.rerun()
-st.caption("Демоверсия · Ответы подготовлены заранее. Источники вымышлены.")
-allowed = examples[:list(roles).index(s.user)+1]
-if not s.history:
-    hero("Чем могу помочь?", "В демоверсии лучше начать с готового вопроса.")
-    icons = ["assignment_return", "point_of_sale", "fact_check"]
+cat=catalog()
+role=s.user
+st.caption("Учебный корпус · 1 244 документа · Не вводите персональные данные")
+if cat.vectors is None:
+    st.info("Доступен только поиск по словам. Генерация отключена до сборки индекса.")
+if "source" in st.query_params:
+    ref=st.query_params["source"]
+    if cat.allowed(role,ref):
+        title,body=cat.read(role,ref)
+        st.subheader(title)
+        st.caption("Фрагмент · "+ref)
+        st.text(body)
+    else:
+        st.warning("Источник недоступен.")
+    if st.button("Вернуться в чат"):
+        st.query_params.clear()
+        st.rerun()
+    st.stop()
+@st.cache_resource(show_spinner=False)
+def prepare_models():
+    from models import prepare
+    return prepare()
+
+if cat.vectors is not None:
+    try:
+        with st.spinner("Подготовка моделей. При первом запуске загрузка может занять несколько минут…"):
+            prepare_models()
+    except Exception:
+        st.error("Загрузка моделей не завершена. Повторите попытку через минуту.")
+        if st.button("Повторить загрузку"):
+            st.rerun()
+        st.stop()
+
+if s.get("session_role")!=role:
+    s.session_role=role
+    s.history=[]
+    s.pop("pending",None)
+if not s.history and not s.get("pending"):
+    hero("Чем могу помочь?", "Выберите вопрос или напишите свой.")
     with st.container(key="questions"):
-        for item, icon in zip(allowed, icons):
-            if st.button(item[0], icon=f":material/{icon}:", width="stretch"):
-                s.history.append(item[0])
+        for i,icon in enumerate(["assignment_return","point_of_sale","fact_check"][:LEVEL[role]+1]):
+            if st.button(examples[i],icon=f":material/{icon}:",width="stretch"):
+                s.pending=examples[i]
                 st.rerun()
-for n, question in enumerate(s.history):
-    with st.chat_message("user", avatar=":material/person:"):
+if question:=s.pop("pending",None):
+    with st.spinner("Проверяю источники…"):
+        prior=s.history[-1] if s.history else None
+        kind,answer,refs=reply(cat,role,question,prior)
+        s.history.append((question,answer,refs,kind))
+for n,(question,answer,refs,kind) in enumerate(s.history):
+    if not all(cat.allowed(role,k) for k in refs):
+        continue
+    with st.chat_message("user",avatar=":material/person:"):
         st.text(question)
-    with st.chat_message("assistant", avatar=":material/auto_awesome:"):
-        found = [e for e in allowed if question.casefold().strip(" ?!.") in
-                 (e[0].casefold().rstrip("?"), *e[1])]
-        if len(found)==1:
-            _, _, answer, title, excerpt = found[0]
-            st.write(answer)
-            with st.expander("Учебный источник · " + title, icon=":material/description:"):
-                st.write(excerpt)
-            st.caption("Ответ был полезен?")
-            vote = st.feedback("thumbs", key=f"vote{n}")
-            if vote is not None:
-                st.caption("Спасибо! Оценка сохранена до выхода.")
-        else:
+    with st.chat_message("assistant",avatar=":material/auto_awesome:"):
+        if kind=="refuse":
             st.html(f"""<div class="notice">{image("notice")}
             <div><strong>Нет подтверждённого ответа</strong>
             <small>Попробуйте задать вопрос иначе или выберите готовый пример.</small></div></div>""")
@@ -94,7 +122,18 @@ for n, question in enumerate(s.history):
                     if key.startswith("vote"):
                         del s[key]
                 st.rerun()
-q = st.chat_input("Задайте вопрос…", max_chars=5000)
+        else:
+            st.text(answer)
+            for ref in refs:
+                title,excerpt=cat.read(role,ref)
+                with st.expander(title,icon=":material/description:"):
+                    st.text(excerpt)
+                    st.markdown(f"[Открыть фрагмент](?source={ref})")
+            if kind=="answer":
+                st.caption("Ответ был полезен?")
+                if st.feedback("thumbs", key=f"vote{n}") is not None:
+                    st.caption("Спасибо! Оценка сохранена до выхода.")
+q=st.chat_input("Задайте вопрос…",max_chars=5000)
 if q and q.strip():
-    s.history.append(q.strip())
+    s.pending=q.strip()
     st.rerun()

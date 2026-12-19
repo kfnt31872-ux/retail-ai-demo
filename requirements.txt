@@ -1,1 +1,7 @@
 streamlit==1.68.0
+numpy>=2,<3
+onnxruntime>=1.21,<2
+tokenizers==0.22.2
+huggingface-hub==0.36.0
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.19/llama_cpp_python-0.3.19-cp312-cp312-linux_x86_64.whl#sha256=ca1b372a3f5b30dcd0a73179a33b0f675adbb805bc64f6f656f208a71ff631d4 ; sys_platform == "linux" and platform_machine == "x86_64" and python_version == "3.12"
+llama-cpp-python>=0.3.12,<0.4 ; sys_platform != "linux" or platform_machine != "x86_64" or python_version != "3.12"
